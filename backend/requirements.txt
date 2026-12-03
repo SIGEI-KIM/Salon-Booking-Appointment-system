@@ -1,0 +1,11 @@
+Django==5.2.19
+djangorestframework==3.18.3
+djangorestframework-simplejwt==5.5.1
+google-auth[requests]>=2.35,<3
+django-cors-headers==4.9.0
+django-filter==26.2
+drf-spectacular==0.30.0
+Pillow==13.0.0
+psycopg[binary]==3.3.8
+python-dotenv==1.2.4
+requests>=2.32,<3

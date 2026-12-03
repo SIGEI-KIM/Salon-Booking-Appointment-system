@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none">
+  <defs>
+    <linearGradient id="wash" x1="140" y1="45" x2="1460" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF8F3"/>
+      <stop offset=".52" stop-color="#FCF2ED"/>
+      <stop offset="1" stop-color="#F6E5EE"/>
+    </linearGradient>
+    <linearGradient id="dune" x1="355" y1="745" x2="1110" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E8C2CE"/>
+      <stop offset=".55" stop-color="#D7A7BC"/>
+      <stop offset="1" stop-color="#9B5B83"/>
+    </linearGradient>
+    <linearGradient id="deepDune" x1="675" y1="850" x2="1270" y2="1030" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#C58BA8"/>
+      <stop offset="1" stop-color="#75466D"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(700 0 0 460 790 395)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFDF9" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#FFFDF9" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#wash)" d="M0 0h1600v1000H0z"/>
+  <path fill="url(#glow)" d="M0 0h1600v1000H0z"/>
+  <circle cx="1530" cy="190" r="260" fill="#F2D9E3" fill-opacity=".4"/>
+  <circle cx="102" cy="516" r="255" fill="#F1D8DE" fill-opacity=".45"/>
+  <g fill="#D9A9B9" fill-opacity=".27">
+    <path d="M0 155C42 103 102 89 151 118c46 27 66 78 47 125-11 27-29 43-50 55 24 11 41 25 43 43 2 15-10 24-29 27 17 10 21 24 12 38-5 8-14 13-27 17 4 25-2 49-18 66-29 31-80 32-121 13L0 155Z"/>
+    <path d="M-40 118c33-78 93-112 160-95 61 16 104 73 102 138-1 48-23 81-54 111 47 20 73 47 70 78-2 21-19 38-48 47 20 19 29 40 22 58-5 16-20 26-44 30-4 60-33 113-83 154L-40 709V118Z" fill-opacity=".28"/>
+  </g>
+  <g stroke="#C58FA5" stroke-linecap="round" stroke-opacity=".42" stroke-width="5">
+    <path d="M-24 174c53-74 133-99 213-52"/>
+    <path d="M-18 205c57-71 127-85 194-45"/>
+    <path d="M-23 244c49-58 108-71 159-42"/>
+    <path d="M-12 284c36-41 79-53 122-37"/>
+  </g>
+  <g stroke="#C58FA5" stroke-linecap="round" stroke-opacity=".38" stroke-width="3">
+    <path d="M80 840c54-94 72-184 54-270"/>
+    <path d="M112 770c-50-12-72-45-67-77 42 3 67 29 67 77Z" fill="#EAC9D3"/>
+    <path d="M126 724c45-31 55-68 34-98-37 20-49 53-34 98Z" fill="#EAC9D3"/>
+    <path d="M137 665c-40-18-54-48-40-78 34 10 50 36 40 78Z" fill="#EAC9D3"/>
+    <path d="M145 615c34-28 41-59 21-83-29 19-38 47-21 83Z" fill="#EAC9D3"/>
+  </g>
+  <g stroke="#B77D99" stroke-linecap="round" stroke-opacity=".5" stroke-width="4">
+    <path d="M1517 855c-21-115-10-220 36-317"/>
+    <path d="M1534 772c-55-3-88-31-91-72 47-8 81 17 91 72Z" fill="#E7C3D0"/>
+    <path d="M1542 713c49-37 57-79 29-112-40 25-51 63-29 112Z" fill="#E7C3D0"/>
+    <path d="M1547 648c-45-22-60-57-41-91 39 13 56 43 41 91Z" fill="#E7C3D0"/>
+    <path d="M1561 584c37-34 41-70 16-96-31 24-38 57-16 96Z" fill="#E7C3D0"/>
+    <path d="M1499 828c-48 2-77 25-81 61 40 8 71-12 81-61Z" fill="#E7C3D0"/>
+  </g>
+  <path fill="#F5DCE2" fill-opacity=".83" d="M0 800c178-27 317 21 459 103 138 80 278 93 428 31 164-67 331-88 713 5v61H0v-200Z"/>
+  <path fill="url(#dune)" fill-opacity=".8" d="M0 850c206-81 382-57 558 29 181 89 333 94 500 34 194-69 353-89 542-18v105H0V850Z"/>
+  <path fill="url(#deepDune)" fill-opacity=".76" d="M0 929c168-90 332-92 500-31 172 63 304 66 456 12 236-83 421-70 644 12v78H0v-71Z"/>
+  <path stroke="#D8A35C" stroke-opacity=".68" stroke-width="4" d="M0 856c204-80 381-57 558 29 181 89 333 94 500 34 194-69 353-89 542-18"/>
+</svg>
