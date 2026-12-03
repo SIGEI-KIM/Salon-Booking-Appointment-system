@@ -801,6 +801,9 @@ function AuthPage({ registerPage }) {
           </button>
         </span>
       </label>
+      {!registerPage && (
+        <p className="auth-forgot-link"><Link to="/forgot-password">Forgot password?</Link></p>
+      )}
       {registerPage && <label>Confirm password
         <span className="password-input-wrap">
           <input type={showConfirmPassword ? "text" : "password"} {...register("confirm_password", { required: true })} />
@@ -837,6 +840,129 @@ function AuthPage({ registerPage }) {
       <p className="auth-switch">{registerPage ? "Already have an account?" : "New to Luxe?"} <Link to={registerPage ? "/login" : "/register"}>{registerPage ? "Login" : "Register"}</Link></p>
       </form>
     </section></Layout>
+  );
+}
+
+function PasswordResetPage({ confirm }) {
+  const { uid, token } = useParams();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    try {
+      if (confirm) {
+        await api.post("/auth/password-reset/confirm/", {
+          uid,
+          token,
+          new_password: newPassword,
+          confirm_password: confirmPassword,
+        });
+        await Swal.fire({
+          icon: "success",
+          title: "Password updated",
+          text: "Your password has been reset. You can now sign in.",
+          confirmButtonColor: "#75445f",
+        });
+        navigate("/login");
+        return;
+      }
+
+      const { data } = await api.post("/auth/password-reset/", { email });
+      setNotice(data.detail);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, "Unable to reset your password."));
+    }
+  };
+
+  return (
+    <Layout>
+      <section className="auth-layout">
+        <div
+          className="auth-background-image active"
+          style={{ backgroundImage: `url("${authSalon}")` }}
+          aria-hidden="true"
+        />
+        <div className="auth-background-overlay" aria-hidden="true" />
+        <form className="auth-card" onSubmit={submit}>
+          <p className="eyebrow">{confirm ? "Secure your account" : "Account recovery"}</p>
+          <h1>{confirm ? "Choose a new password" : "Forgot your password?"}</h1>
+          <p>
+            {confirm
+              ? "Enter a new password for your account."
+              : "Enter your account email and we’ll send you a password reset link if it’s registered."}
+          </p>
+          {confirm ? (
+            <>
+              <label>New password
+                <span className="password-input-wrap">
+                  <input
+                    type={showNewPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                    aria-pressed={showNewPassword}
+                    onClick={() => setShowNewPassword((visible) => !visible)}
+                  >
+                    {showNewPassword ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+                  </button>
+                </span>
+              </label>
+              <label>Confirm new password
+                <span className="password-input-wrap">
+                  <input
+                    type={showConfirmPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    aria-label={showConfirmPassword ? "Hide confirmation password" : "Show confirmation password"}
+                    aria-pressed={showConfirmPassword}
+                    onClick={() => setShowConfirmPassword((visible) => !visible)}
+                  >
+                    {showConfirmPassword ? <FiEyeOff aria-hidden="true" /> : <FiEye aria-hidden="true" />}
+                  </button>
+                </span>
+              </label>
+            </>
+          ) : (
+            <label>Email address
+              <input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </label>
+          )}
+          {error && <p className="form-message" role="alert">{error}</p>}
+          {notice && <p className="form-message password-reset-notice" role="status">{notice}</p>}
+          <button className="primary-button full">
+            {confirm ? "Reset password" : "Send reset link"}
+          </button>
+          <p className="auth-switch"><Link to="/login">Back to login</Link></p>
+        </form>
+      </section>
+    </Layout>
   );
 }
 
@@ -2593,6 +2719,8 @@ export default function App() {
         <Route path="/login" element={<PublicOnly><AuthPage registerPage={false} /></PublicOnly>} />
         <Route path="/register" element={<PublicOnly><AuthPage registerPage={true} /></PublicOnly>} />
       </Route>
+      <Route path="/forgot-password" element={<PasswordResetPage confirm={false} />} />
+      <Route path="/reset-password/:uid/:token" element={<PasswordResetPage confirm />} />
       <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
       <Route path="/admin" element={<Protected admin><AdminDashboard /></Protected>} />
     </Routes></BrowserRouter></AuthProvider>

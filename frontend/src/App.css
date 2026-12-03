@@ -546,6 +546,24 @@ body {
   border-radius: 4px;
 }
 
+.auth-forgot-link {
+  margin: -4px 0 14px;
+  text-align: right;
+  font-size: 13px;
+}
+
+.auth-forgot-link a,
+.auth-switch a {
+  color: var(--rose-dark);
+  font-weight: 700;
+}
+
+.password-reset-notice {
+  border-left-color: #668d61;
+  background: #edf5ea;
+  color: #405d3c;
+}
+
 .swal2-popup {
   border: 1px solid var(--line);
   border-radius: 10px;
