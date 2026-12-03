@@ -117,6 +117,7 @@ function showDepositFailureAlert(appointment) {
     title,
     text: `Booking #${appointment.id}: ${detail}`,
     confirmButtonColor: "#75445f",
+    customClass: { popup: "swal2-payment-alert" },
   });
 }
 
