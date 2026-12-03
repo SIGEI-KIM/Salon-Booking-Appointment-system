@@ -11,3 +11,6 @@ python-dotenv==1.2.4
 requests>=2.32,<3
 
 gunicorn>=23,<24
+
+cloudinary
+django-cloudinary-storage
