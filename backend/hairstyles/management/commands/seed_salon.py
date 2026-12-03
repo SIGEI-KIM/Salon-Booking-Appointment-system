@@ -1,39 +1,39 @@
-from django.core.management.base import BaseCommand
+import os
 
+from django.core.management.base import BaseCommand, CommandError
 from accounts.models import User
-from hairstyles.models import Hairstyle, HairstyleCategory
-from stylists.models import Stylist
 
 
 class Command(BaseCommand):
-    help = "Create the system administrator account."
+    help = "Create the system administrator account if it does not exist."
 
     def handle(self, *args, **options):
+        email = os.getenv("INITIAL_ADMIN_EMAIL", "admin@gmail.com")
+        password = os.getenv("INITIAL_ADMIN_PASSWORD")
+
+        if not password:
+            raise CommandError(
+                "Set INITIAL_ADMIN_PASSWORD in the environment before running this command."
+            )
+
         admin, created = User.objects.get_or_create(
-            email="admin@gmail.com",
+            email=email,
             defaults={
-                "username": "admin@gmail.com",
+                "username": email,
                 "full_name": "System Administrator",
                 "role": User.Role.ADMIN,
                 "is_staff": True,
                 "is_superuser": True,
             },
         )
-        admin.full_name = "System Administrator"
-        admin.role = User.Role.ADMIN
-        admin.is_staff = True
-        admin.is_superuser = True
-        admin.set_password("admin123456")
-        admin.save()
 
-        # Disable data inserted by the old demo seed command while preserving
-        # appointment history that may reference it.
-        Hairstyle.objects.filter(
-            hairstyle_name__in=["Knotless Braids", "Silk Press", "Soft Glam Sew-In"]
-        ).update(is_available=False)
-        Stylist.objects.filter(email="stylist@luxesalon.com").update(is_active=False)
-
-        action = "created" if created else "updated"
-        self.stdout.write(
-            self.style.SUCCESS(f"Administrator account {action}: admin@gmail.com")
-        )
+        if created:
+            admin.set_password(password)
+            admin.save()
+            self.stdout.write(
+                self.style.SUCCESS(f"Administrator created: {email}")
+            )
+        else:
+            self.stdout.write(
+                f"Administrator already exists: {email}; password unchanged."
+            )
