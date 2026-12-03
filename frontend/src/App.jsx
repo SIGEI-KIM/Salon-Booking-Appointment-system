@@ -679,6 +679,9 @@ function Booking() {
         title: payment?.status === "pending" ? "M-Pesa prompt sent" : "Booking saved",
         text: payment?.detail || "Your booking is saved. Check its payment status from your dashboard.",
         confirmButtonColor: "#75445f",
+        ...(payment?.status === "pending"
+          ? { customClass: { popup: "swal2-payment-alert" } }
+          : {}),
       });
       navigate("/dashboard");
     } catch (error) {
