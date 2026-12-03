@@ -1,11 +1,11 @@
 import re
 from unittest.mock import patch
 
-from django.core import mail
 from django.contrib.auth.tokens import default_token_generator
 from django.test import override_settings
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
+import requests
 from rest_framework.test import APITestCase
 
 from .models import User
@@ -25,12 +25,14 @@ class AuthenticationTests(APITestCase):
         self.assertEqual(User.objects.get().role, User.Role.CUSTOMER)
 
     @override_settings(
-        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-        EMAIL_HOST="smtp.example.com",
+        RESEND_API_KEY="re_test_api_key",
         DEFAULT_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
         FRONTEND_URL="http://localhost:5173",
     )
-    def test_password_reset_email_link_resets_password_and_cannot_be_reused(self):
+    @patch("accounts.views.requests.post")
+    def test_password_reset_resend_link_resets_password_and_cannot_be_reused(
+        self, resend_post
+    ):
         email = "reset-customer@example.com"
         user = User.objects.create_user(
             username=email,
@@ -38,6 +40,7 @@ class AuthenticationTests(APITestCase):
             full_name="Reset Customer",
             password="OriginalPassword123!",
         )
+        resend_post.return_value.raise_for_status.return_value = None
 
         response = self.client.post(
             "/api/auth/password-reset/",
@@ -46,14 +49,26 @@ class AuthenticationTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(
             response.data["detail"],
             "We’ve sent you a link to your email to reset your password.",
         )
+        resend_post.assert_called_once()
+        request_url = resend_post.call_args.args[0]
+        request_options = resend_post.call_args.kwargs
+        self.assertEqual(request_url, "https://api.resend.com/emails")
+        self.assertEqual(
+            request_options["headers"]["Authorization"],
+            "Bearer re_test_api_key",
+        )
+        self.assertEqual(request_options["json"]["to"], [email])
+        self.assertEqual(
+            request_options["json"]["from"],
+            "Luxe Hair Studio <no-reply@example.com>",
+        )
         match = re.search(
             r"http://localhost:5173/reset-password/([^/\s]+)/([^\s]+)",
-            mail.outbox[0].body,
+            request_options["json"]["text"],
         )
         self.assertIsNotNone(match)
         uid, token = match.groups()
@@ -85,8 +100,7 @@ class AuthenticationTests(APITestCase):
         self.assertEqual(replay_response.status_code, 400)
 
     @override_settings(
-        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-        EMAIL_HOST="smtp.example.com",
+        RESEND_API_KEY="re_test_api_key",
         DEFAULT_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
     )
     def test_password_reset_response_does_not_disclose_unknown_email(self):
@@ -101,7 +115,6 @@ class AuthenticationTests(APITestCase):
             response.data["detail"],
             "We’ve sent you a link to your email to reset your password.",
         )
-        self.assertEqual(len(mail.outbox), 0)
 
     def test_password_reset_rejects_invalid_token_and_password_mismatch(self):
         email = "reset-customer@example.com"
@@ -148,11 +161,13 @@ class AuthenticationTests(APITestCase):
         self.assertTrue(user.check_password("OriginalPassword123!"))
 
     @override_settings(
-        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-        EMAIL_HOST="smtp.example.com",
+        RESEND_API_KEY="re_test_api_key",
         DEFAULT_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
     )
-    def test_password_reset_request_uses_same_message_when_email_is_unknown(self):
+    @patch("accounts.views.requests.post")
+    def test_password_reset_request_uses_same_message_when_email_is_unknown(
+        self, resend_post
+    ):
         email = "known-customer@example.com"
         User.objects.create_user(
             username=email,
@@ -166,6 +181,9 @@ class AuthenticationTests(APITestCase):
             {"email": email},
             format="json",
         )
+        self.assertEqual(known_response.status_code, 200)
+        self.assertEqual(resend_post.call_count, 1)
+        resend_post.reset_mock()
         unknown_response = self.client.post(
             "/api/auth/password-reset/",
             {"email": "unknown@example.com"},
@@ -174,9 +192,10 @@ class AuthenticationTests(APITestCase):
 
         self.assertEqual(known_response.status_code, unknown_response.status_code)
         self.assertEqual(known_response.data, unknown_response.data)
+        resend_post.assert_not_called()
 
-    @override_settings(EMAIL_HOST="", DEFAULT_FROM_EMAIL="")
-    def test_password_reset_reports_missing_email_configuration(self):
+    @override_settings(RESEND_API_KEY="", DEFAULT_FROM_EMAIL="")
+    def test_password_reset_reports_missing_resend_configuration(self):
         response = self.client.post(
             "/api/auth/password-reset/",
             {"email": "unknown@example.com"},
@@ -184,7 +203,37 @@ class AuthenticationTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 503)
-        self.assertIn("EMAIL_HOST", response.data["detail"])
+        self.assertIn("RESEND_API_KEY", response.data["detail"])
+
+    @override_settings(
+        RESEND_API_KEY="re_test_api_key",
+        DEFAULT_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
+    )
+    @patch("accounts.views.requests.post")
+    def test_password_reset_reports_resend_delivery_failure(self, resend_post):
+        email = "reset-customer@example.com"
+        User.objects.create_user(
+            username=email,
+            email=email,
+            full_name="Reset Customer",
+            password="OriginalPassword123!",
+        )
+        resend_post.return_value.raise_for_status.side_effect = requests.HTTPError(
+            "Resend rejected the request"
+        )
+
+        response = self.client.post(
+            "/api/auth/password-reset/",
+            {"email": email},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.data["detail"],
+            "Unable to send password reset email. Please try again later.",
+        )
+        self.assertNotIn("re_test_api_key", str(response.data))
 
     @override_settings(GOOGLE_OAUTH_CLIENT_ID="google-client-id")
     @patch("accounts.views.id_token.verify_oauth2_token")

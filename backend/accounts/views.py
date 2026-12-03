@@ -1,10 +1,11 @@
 import logging
-import smtplib
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.auth.hashers import make_password
-from django.core.mail import send_mail
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+import requests
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,8 +18,6 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from accounts.permissions import IsAdmin
 
 from .models import User
-from django.utils.http import urlsafe_base64_encode
-from django.utils.encoding import force_bytes
 
 from .serializers import (
     PasswordResetConfirmSerializer,
@@ -116,11 +115,11 @@ class PasswordResetView(APIView):
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        if not settings.EMAIL_HOST or not settings.DEFAULT_FROM_EMAIL:
+        if not settings.RESEND_API_KEY or not settings.DEFAULT_FROM_EMAIL:
             return Response(
                 {
                     "detail": (
-                        "Password reset email is not configured. Set EMAIL_HOST and "
+                        "Password reset email is not configured. Set RESEND_API_KEY and "
                         "DEFAULT_FROM_EMAIL in backend/.env."
                     )
                 },
@@ -146,21 +145,23 @@ class PasswordResetView(APIView):
                 "The link will expire for your security."
             )
             try:
-                sent_count = send_mail(
-                    subject="Reset your Luxe Hair Studio password",
-                    message=message,
-                    from_email=settings.DEFAULT_FROM_EMAIL,
-                    recipient_list=[user.email],
-                    fail_silently=False,
+                resend_response = requests.post(
+                    "https://api.resend.com/emails",
+                    headers={
+                        "Authorization": f"Bearer {settings.RESEND_API_KEY}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "from": settings.DEFAULT_FROM_EMAIL,
+                        "to": [user.email],
+                        "subject": "Reset your Luxe Hair Studio password",
+                        "text": message,
+                    },
+                    timeout=(5, 15),
                 )
-            except (smtplib.SMTPException, OSError, ValueError):
-                logger.exception("Password reset email delivery failed.")
-                return Response(
-                    {"detail": "Unable to send password reset email. Please try again later."},
-                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
-                )
-            if sent_count != 1:
-                logger.error("Mail server did not accept a password reset email.")
+                resend_response.raise_for_status()
+            except requests.RequestException:
+                logger.exception("Resend password reset email request failed.")
                 return Response(
                     {"detail": "Unable to send password reset email. Please try again later."},
                     status=status.HTTP_503_SERVICE_UNAVAILABLE,
