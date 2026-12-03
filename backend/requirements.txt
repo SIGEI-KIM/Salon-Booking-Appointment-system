@@ -14,3 +14,5 @@ gunicorn>=23,<24
 
 cloudinary
 django-cloudinary-storage
+
+whitenoise
