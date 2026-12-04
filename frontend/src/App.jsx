@@ -853,35 +853,67 @@ function PasswordResetPage({ confirm }) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [countdownSeconds, setCountdownSeconds] = useState(null);
+  const [isRequestingReset, setIsRequestingReset] = useState(false);
+  const resetRequestInProgress = useRef(false);
 
-  const submit = async (event) => {
-    event.preventDefault();
+  useEffect(() => {
+    if (countdownSeconds === null || countdownSeconds <= 0) return undefined;
+    const timeoutId = window.setTimeout(() => {
+      setCountdownSeconds((remaining) => (
+        remaining === null ? null : Math.max(remaining - 1, 0)
+      ));
+    }, 1000);
+    return () => window.clearTimeout(timeoutId);
+  }, [countdownSeconds]);
+
+  const requestResetLink = async () => {
+    if (resetRequestInProgress.current) return;
+    resetRequestInProgress.current = true;
+    setIsRequestingReset(true);
     setError("");
     setNotice("");
     try {
-      if (confirm) {
-        await api.post("/auth/password-reset/confirm/", {
-          uid,
-          token,
-          new_password: newPassword,
-          confirm_password: confirmPassword,
-        });
-        await Swal.fire({
-          icon: "success",
-          title: "Password updated",
-          text: "Your password has been reset. You can now sign in.",
-          confirmButtonColor: "#75445f",
-        });
-        navigate("/login");
-        return;
-      }
-
       const { data } = await api.post("/auth/password-reset/", { email });
       setNotice(data.detail);
+      setCountdownSeconds(300);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, "Unable to reset your password."));
+    } finally {
+      resetRequestInProgress.current = false;
+      setIsRequestingReset(false);
+    }
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!confirm) {
+      await requestResetLink();
+      return;
+    }
+    setError("");
+    setNotice("");
+    try {
+      await api.post("/auth/password-reset/confirm/", {
+        uid,
+        token,
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      });
+      await Swal.fire({
+        icon: "success",
+        title: "Password updated",
+        text: "Your password has been reset. You can now sign in.",
+        confirmButtonColor: "#75445f",
+      });
+      navigate("/login");
     } catch (requestError) {
       setError(getErrorMessage(requestError, "Unable to reset your password."));
     }
   };
+  const countdownLabel = countdownSeconds === null
+    ? ""
+    : `${String(Math.floor(countdownSeconds / 60)).padStart(2, "0")}:${String(countdownSeconds % 60).padStart(2, "0")}`;
 
   return (
     <Layout>
@@ -956,9 +988,29 @@ function PasswordResetPage({ confirm }) {
           )}
           {error && <p className="form-message" role="alert">{error}</p>}
           {notice && <p className="form-message password-reset-notice" role="status">{notice}</p>}
-          <button className="primary-button full">
-            {confirm ? "Reset password" : "Send reset link"}
-          </button>
+          {confirm && <button className="primary-button full">Reset password</button>}
+          {!confirm && countdownSeconds === null && (
+            <button className="primary-button full" disabled={isRequestingReset}>
+              {isRequestingReset ? "Sending..." : "Send reset link"}
+            </button>
+          )}
+          {!confirm && countdownSeconds !== null && (
+            <div className="password-reset-countdown">
+              <p role="status" aria-live="polite">
+                {countdownSeconds > 0
+                  ? <>Your reset link expires in <strong>{countdownLabel}</strong>. You can request another when it expires.</>
+                  : "Your password reset link has expired. Request a new link to continue."}
+              </p>
+              <button
+                type="button"
+                className="primary-button full"
+                disabled={isRequestingReset || countdownSeconds > 0}
+                onClick={() => void requestResetLink()}
+              >
+                {isRequestingReset ? "Sending..." : "Resend reset link"}
+              </button>
+            </div>
+          )}
           <p className="auth-switch"><Link to="/login">Back to login</Link></p>
         </form>
       </section>

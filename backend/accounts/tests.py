@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 import re
 from unittest.mock import patch
 
@@ -165,6 +166,45 @@ class AuthenticationTests(APITestCase):
             format="json",
         )
         self.assertEqual(mismatch_response.status_code, 400)
+        self.assertTrue(user.check_password("OriginalPassword123!"))
+
+    def test_password_reset_token_expires_after_five_minutes(self):
+        email = "reset-customer@example.com"
+        user = User.objects.create_user(
+            username=email,
+            email=email,
+            full_name="Reset Customer",
+            password="OriginalPassword123!",
+        )
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        issued_at = datetime(2026, 12, 4, 12, 0, 0)
+        with patch.object(default_token_generator, "_now", return_value=issued_at):
+            token = default_token_generator.make_token(user)
+
+        with patch.object(
+            default_token_generator,
+            "_now",
+            return_value=issued_at + timedelta(seconds=300),
+        ):
+            self.assertTrue(default_token_generator.check_token(user, token))
+
+        with patch.object(
+            default_token_generator,
+            "_now",
+            return_value=issued_at + timedelta(seconds=301),
+        ):
+            response = self.client.post(
+                "/api/auth/password-reset/confirm/",
+                {
+                    "uid": uid,
+                    "token": token,
+                    "new_password": "NewSecurePassword456!",
+                    "confirm_password": "NewSecurePassword456!",
+                },
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 400)
         self.assertTrue(user.check_password("OriginalPassword123!"))
 
     @override_settings(

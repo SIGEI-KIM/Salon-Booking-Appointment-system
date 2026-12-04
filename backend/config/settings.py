@@ -49,6 +49,7 @@ EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() == "true"
 EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").lower() == "true"
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "").strip()
+PASSWORD_RESET_TIMEOUT = 300
 MAILJET_API_KEY = os.getenv("MAILJET_API_KEY", "").strip()
 MAILJET_API_SECRET = os.getenv("MAILJET_API_SECRET", "").strip()
 MAILJET_FROM_EMAIL = os.getenv("MAILJET_FROM_EMAIL", "").strip()
