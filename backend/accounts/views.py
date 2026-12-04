@@ -1,4 +1,5 @@
 import logging
+from email.utils import parseaddr
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -115,12 +116,18 @@ class PasswordResetView(APIView):
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        if not settings.RESEND_API_KEY or not settings.DEFAULT_FROM_EMAIL:
+        sender_name, sender_email = parseaddr(settings.MAILJET_FROM_EMAIL)
+        if (
+            not settings.MAILJET_API_KEY
+            or not settings.MAILJET_API_SECRET
+            or not sender_email
+        ):
             return Response(
                 {
                     "detail": (
-                        "Password reset email is not configured. Set RESEND_API_KEY and "
-                        "DEFAULT_FROM_EMAIL in backend/.env."
+                        "Password reset email is not configured. Set MAILJET_API_KEY, "
+                        "MAILJET_API_SECRET, and "
+                        "MAILJET_FROM_EMAIL in backend/.env."
                     )
                 },
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -145,23 +152,44 @@ class PasswordResetView(APIView):
                 "The link will expire for your security."
             )
             try:
-                resend_response = requests.post(
-                    "https://api.resend.com/emails",
-                    headers={
-                        "Authorization": f"Bearer {settings.RESEND_API_KEY}",
-                        "Content-Type": "application/json",
-                    },
+                mailjet_response = requests.post(
+                    "https://api.mailjet.com/v3.1/send",
+                    auth=(settings.MAILJET_API_KEY, settings.MAILJET_API_SECRET),
                     json={
-                        "from": settings.DEFAULT_FROM_EMAIL,
-                        "to": [user.email],
-                        "subject": "Reset your Luxe Hair Studio password",
-                        "text": message,
+                        "Messages": [
+                            {
+                                "From": {
+                                    "Email": sender_email,
+                                    **({"Name": sender_name} if sender_name else {}),
+                                },
+                                "To": [{"Email": user.email}],
+                                "Subject": "Reset your Luxe Hair Studio password",
+                                "TextPart": message,
+                            }
+                        ]
                     },
                     timeout=(5, 15),
                 )
-                resend_response.raise_for_status()
+                mailjet_response.raise_for_status()
+                mailjet_result = mailjet_response.json()
             except requests.RequestException:
-                logger.exception("Resend password reset email request failed.")
+                logger.exception("Mailjet password reset email request failed.")
+                return Response(
+                    {"detail": "Unable to send password reset email. Please try again later."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            except ValueError:
+                logger.exception("Mailjet returned an invalid password reset response.")
+                return Response(
+                    {"detail": "Unable to send password reset email. Please try again later."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            messages = mailjet_result.get("Messages") if isinstance(mailjet_result, dict) else None
+            if not isinstance(messages, list) or not messages or any(
+                not isinstance(result, dict) or result.get("Status") != "success"
+                for result in messages
+            ):
+                logger.error("Mailjet did not accept the password reset email.")
                 return Response(
                     {"detail": "Unable to send password reset email. Please try again later."},
                     status=status.HTTP_503_SERVICE_UNAVAILABLE,

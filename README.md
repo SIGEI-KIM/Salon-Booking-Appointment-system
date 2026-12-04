@@ -100,6 +100,16 @@ DEFAULT_FROM_EMAIL=Luxe Hair Studio <no-reply@example.com>
 
 Replace the example SMTP values with your provider's settings and restart the backend. For Gmail, use an app password rather than your regular account password. When an admin confirms a paid booking, the customer receives an email with the salon, service, date, time, and assigned stylist. The admin can resend the email for an already-confirmed appointment. SMTP failures are logged and surfaced in the dashboard; confirming the booking itself is not rolled back.
 
+Password-reset emails use Mailjet's `MAILJET_FROM_EMAIL` sender independently from appointment SMTP. Add these variables to `backend/.env` and set the same values in your deployment environment:
+
+```env
+MAILJET_API_KEY=your-mailjet-api-key
+MAILJET_API_SECRET=your-mailjet-api-secret
+MAILJET_FROM_EMAIL=Luxe Hair Studio <password-reset@example.com>
+```
+
+Verify the `MAILJET_FROM_EMAIL` address with Mailjet. Password-reset emails do not fall back to `DEFAULT_FROM_EMAIL`, which remains the sender for appointment confirmation emails.
+
 ## Tests
 
 ```powershell

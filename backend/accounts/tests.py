@@ -25,13 +25,15 @@ class AuthenticationTests(APITestCase):
         self.assertEqual(User.objects.get().role, User.Role.CUSTOMER)
 
     @override_settings(
-        RESEND_API_KEY="re_test_api_key",
-        DEFAULT_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
+        MAILJET_API_KEY="mailjet_test_key",
+        MAILJET_API_SECRET="mailjet_test_secret",
+        DEFAULT_FROM_EMAIL="Appointment SMTP <appointments@example.com>",
+        MAILJET_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
         FRONTEND_URL="http://localhost:5173",
     )
     @patch("accounts.views.requests.post")
-    def test_password_reset_resend_link_resets_password_and_cannot_be_reused(
-        self, resend_post
+    def test_password_reset_mailjet_link_resets_password_and_cannot_be_reused(
+        self, mailjet_post
     ):
         email = "reset-customer@example.com"
         user = User.objects.create_user(
@@ -40,7 +42,10 @@ class AuthenticationTests(APITestCase):
             full_name="Reset Customer",
             password="OriginalPassword123!",
         )
-        resend_post.return_value.raise_for_status.return_value = None
+        mailjet_post.return_value.raise_for_status.return_value = None
+        mailjet_post.return_value.json.return_value = {
+            "Messages": [{"Status": "success"}]
+        }
 
         response = self.client.post(
             "/api/auth/password-reset/",
@@ -53,22 +58,23 @@ class AuthenticationTests(APITestCase):
             response.data["detail"],
             "We’ve sent you a link to your email to reset your password.",
         )
-        resend_post.assert_called_once()
-        request_url = resend_post.call_args.args[0]
-        request_options = resend_post.call_args.kwargs
-        self.assertEqual(request_url, "https://api.resend.com/emails")
+        mailjet_post.assert_called_once()
+        request_url = mailjet_post.call_args.args[0]
+        request_options = mailjet_post.call_args.kwargs
+        self.assertEqual(request_url, "https://api.mailjet.com/v3.1/send")
         self.assertEqual(
-            request_options["headers"]["Authorization"],
-            "Bearer re_test_api_key",
+            request_options["auth"],
+            ("mailjet_test_key", "mailjet_test_secret"),
         )
-        self.assertEqual(request_options["json"]["to"], [email])
+        message_payload = request_options["json"]["Messages"][0]
+        self.assertEqual(message_payload["To"], [{"Email": email}])
         self.assertEqual(
-            request_options["json"]["from"],
-            "Luxe Hair Studio <no-reply@example.com>",
+            message_payload["From"],
+            {"Email": "no-reply@example.com", "Name": "Luxe Hair Studio"},
         )
         match = re.search(
             r"http://localhost:5173/reset-password/([^/\s]+)/([^\s]+)",
-            request_options["json"]["text"],
+            message_payload["TextPart"],
         )
         self.assertIsNotNone(match)
         uid, token = match.groups()
@@ -100,8 +106,9 @@ class AuthenticationTests(APITestCase):
         self.assertEqual(replay_response.status_code, 400)
 
     @override_settings(
-        RESEND_API_KEY="re_test_api_key",
-        DEFAULT_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
+        MAILJET_API_KEY="mailjet_test_key",
+        MAILJET_API_SECRET="mailjet_test_secret",
+        MAILJET_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
     )
     def test_password_reset_response_does_not_disclose_unknown_email(self):
         response = self.client.post(
@@ -161,12 +168,13 @@ class AuthenticationTests(APITestCase):
         self.assertTrue(user.check_password("OriginalPassword123!"))
 
     @override_settings(
-        RESEND_API_KEY="re_test_api_key",
-        DEFAULT_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
+        MAILJET_API_KEY="mailjet_test_key",
+        MAILJET_API_SECRET="mailjet_test_secret",
+        MAILJET_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
     )
     @patch("accounts.views.requests.post")
     def test_password_reset_request_uses_same_message_when_email_is_unknown(
-        self, resend_post
+        self, mailjet_post
     ):
         email = "known-customer@example.com"
         User.objects.create_user(
@@ -175,6 +183,10 @@ class AuthenticationTests(APITestCase):
             full_name="Known Customer",
             password="OriginalPassword123!",
         )
+        mailjet_post.return_value.raise_for_status.return_value = None
+        mailjet_post.return_value.json.return_value = {
+            "Messages": [{"Status": "success"}]
+        }
 
         known_response = self.client.post(
             "/api/auth/password-reset/",
@@ -182,8 +194,8 @@ class AuthenticationTests(APITestCase):
             format="json",
         )
         self.assertEqual(known_response.status_code, 200)
-        self.assertEqual(resend_post.call_count, 1)
-        resend_post.reset_mock()
+        self.assertEqual(mailjet_post.call_count, 1)
+        mailjet_post.reset_mock()
         unknown_response = self.client.post(
             "/api/auth/password-reset/",
             {"email": "unknown@example.com"},
@@ -192,10 +204,15 @@ class AuthenticationTests(APITestCase):
 
         self.assertEqual(known_response.status_code, unknown_response.status_code)
         self.assertEqual(known_response.data, unknown_response.data)
-        resend_post.assert_not_called()
+        mailjet_post.assert_not_called()
 
-    @override_settings(RESEND_API_KEY="", DEFAULT_FROM_EMAIL="")
-    def test_password_reset_reports_missing_resend_configuration(self):
+    @override_settings(
+        MAILJET_API_KEY="",
+        MAILJET_API_SECRET="",
+        DEFAULT_FROM_EMAIL="",
+        MAILJET_FROM_EMAIL="",
+    )
+    def test_password_reset_reports_missing_mailjet_configuration(self):
         response = self.client.post(
             "/api/auth/password-reset/",
             {"email": "unknown@example.com"},
@@ -203,14 +220,37 @@ class AuthenticationTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 503)
-        self.assertIn("RESEND_API_KEY", response.data["detail"])
+        self.assertIn("MAILJET_API_KEY", response.data["detail"])
+        self.assertIn("MAILJET_API_SECRET", response.data["detail"])
+        self.assertIn("MAILJET_FROM_EMAIL", response.data["detail"])
 
     @override_settings(
-        RESEND_API_KEY="re_test_api_key",
-        DEFAULT_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
+        MAILJET_API_KEY="mailjet_test_key",
+        MAILJET_API_SECRET="mailjet_test_secret",
+        DEFAULT_FROM_EMAIL="Appointment SMTP <appointments@example.com>",
+        MAILJET_FROM_EMAIL="",
     )
     @patch("accounts.views.requests.post")
-    def test_password_reset_reports_resend_delivery_failure(self, resend_post):
+    def test_password_reset_requires_mailjet_sender_instead_of_default_sender(
+        self, mailjet_post
+    ):
+        response = self.client.post(
+            "/api/auth/password-reset/",
+            {"email": "unknown@example.com"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("MAILJET_FROM_EMAIL", response.data["detail"])
+        mailjet_post.assert_not_called()
+
+    @override_settings(
+        MAILJET_API_KEY="mailjet_test_key",
+        MAILJET_API_SECRET="mailjet_test_secret",
+        MAILJET_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
+    )
+    @patch("accounts.views.requests.post")
+    def test_password_reset_reports_mailjet_http_failure(self, mailjet_post):
         email = "reset-customer@example.com"
         User.objects.create_user(
             username=email,
@@ -218,8 +258,8 @@ class AuthenticationTests(APITestCase):
             full_name="Reset Customer",
             password="OriginalPassword123!",
         )
-        resend_post.return_value.raise_for_status.side_effect = requests.HTTPError(
-            "Resend rejected the request"
+        mailjet_post.return_value.raise_for_status.side_effect = requests.HTTPError(
+            "Mailjet rejected the request"
         )
 
         response = self.client.post(
@@ -233,7 +273,38 @@ class AuthenticationTests(APITestCase):
             response.data["detail"],
             "Unable to send password reset email. Please try again later.",
         )
-        self.assertNotIn("re_test_api_key", str(response.data))
+        self.assertNotIn("mailjet_test_secret", str(response.data))
+
+    @override_settings(
+        MAILJET_API_KEY="mailjet_test_key",
+        MAILJET_API_SECRET="mailjet_test_secret",
+        MAILJET_FROM_EMAIL="Luxe Hair Studio <no-reply@example.com>",
+    )
+    @patch("accounts.views.requests.post")
+    def test_password_reset_reports_mailjet_message_level_failure(self, mailjet_post):
+        email = "reset-customer@example.com"
+        User.objects.create_user(
+            username=email,
+            email=email,
+            full_name="Reset Customer",
+            password="OriginalPassword123!",
+        )
+        mailjet_post.return_value.raise_for_status.return_value = None
+        mailjet_post.return_value.json.return_value = {
+            "Messages": [{"Status": "error"}]
+        }
+
+        response = self.client.post(
+            "/api/auth/password-reset/",
+            {"email": email},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.data["detail"],
+            "Unable to send password reset email. Please try again later.",
+        )
 
     @override_settings(GOOGLE_OAUTH_CLIENT_ID="google-client-id")
     @patch("accounts.views.id_token.verify_oauth2_token")
